@@ -10,7 +10,7 @@ It is saved with outputs, so it can be read on GitHub without running it.
 To re-run it, put `train.xlsx` and `test.xlsx` in `data/` (not committed), then:
 
 ```bash
-pip install pandas openpyxl matplotlib seaborn scipy scikit-learn jupyter
+pip install -r requirements.txt
 cd notebooks && jupyter nbconvert --to notebook --execute --inplace 01_eda.ipynb
 ```
 
