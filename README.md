@@ -15,3 +15,9 @@ cd notebooks && jupyter nbconvert --to notebook --execute --inplace 01_eda.ipynb
 ```
 
 `notebooks/build_01_eda.py` regenerates the notebook source.
+
+## Models
+
+`notebooks/02_models.ipynb` trains, validates and compares Logistic Regression, Random Forest, Gradient Boosting and an
+MLP (one section each, with training-progress curves for AUC, RMSE, log loss and accuracy), runs 5-fold cross-validation,
+and writes test-set predictions to `predictions_test.csv` (not committed). `notebooks/build_02_models.py` regenerates it.
