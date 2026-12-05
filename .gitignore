@@ -4,3 +4,4 @@ __pycache__/
 report/figs/
 predictions_test.csv
 report_models/figs/
+predictions_test_rf.csv
