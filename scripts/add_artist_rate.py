@@ -56,8 +56,8 @@ for df in (train_out, test_out):
     df.insert(df.columns.get_loc("decade") + 1, "decade_encoded", df["decade"].map(decade_code).astype(int))
 print("decade_encoded mapping:", decade_code)
 
-train_out.to_excel("data/train_artist_rate.xlsx", index=False)
-test_out.to_excel("data/test_artist_rate.xlsx", index=False)
+train_out.to_excel("data/train2.xlsx", index=False)
+test_out.to_excel("data/test2.xlsx", index=False)
 print("train:", train_out.shape, "artist_seen", f"{train_out.artist_seen.mean():.1%}",
       "| corr(artist_rate, target)", round(train_out.artist_rate.corr(train_out.target), 3))
 print("test: ", test_out.shape, "artist_seen", f"{test_out.artist_seen.mean():.1%}")
