@@ -14,7 +14,8 @@ seaborn>=0.13
 # Statistics and machine learning
 scipy>=1.11
 scikit-learn>=1.4      # LogisticRegression, RandomForest, HistGradientBoosting, MLP in 02_models.ipynb
-xgboost>=2.0           # 06_xgboost.ipynb
+xgboost>=2.0           # 06_xgboost.ipynb, 07_catboost.ipynb
+catboost>=1.2          # 07_catboost.ipynb
 
 # Notebooks (run and execute .ipynb)
 jinja2>=3.1           # styled comparison table in 02_models.ipynb (pandas Styler)
