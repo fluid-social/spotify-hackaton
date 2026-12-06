@@ -216,6 +216,7 @@ CSS = open("report/style.css").read() + """
 .two li { font-size: 15.5px; line-height: 1.45; padding-left: 18px; position: relative; color: #2B2F36; }
 .two li::before { content: ""; position: absolute; left: 0; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: #1DB954; }
 .sec-tag { font-size: 12.5px; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 0.88em; background: #F0F2F5; padding: 0 4px; border-radius: 3px; }
 .f-side.grid { flex: 0 0 760px; }
 .f-side.dashg { flex: 0 0 790px; }
 .notes.side .note p { font-size: 14px; line-height: 1.42; }
@@ -269,8 +270,8 @@ for num, s in enumerate(S, 1):
 <li><b>RMSE</b> between predicted probability and the 0/1 outcome, and <b>log loss</b> (lower is better).</li></ul>
 </div><div><h2>21 features</h2><ul>
 <li><b>14 audio and structure fields</b> plus log duration and a 4/4 time flag. The row id is dropped (it is a decade proxy).</li>
-<li><b>Text features that survive test masking</b>: collaboration flag, title length, alternate-version (bracket) flag.</li>
-<li><b>Artist history</b>: the artist's smoothed hit rate in training data and a "seen before" flag. For training rows it is computed <b>out-of-fold</b>, so no song ever sees its own label.</li>
+<li><b>Text features that survive test masking</b>: <code>collab</code> (several artists credited), <code>title_len</code>, <code>bracket</code> (alternate-version title).</li>
+<li><b>Artist history</b> (engineered, not a column in the Excel files): <code>artist_rate</code> = (artist's hits + 10 × 46%) ÷ (artist's songs + 10), the artist's hit rate in the training data pulled toward the 46% average, and <code>artist_seen</code> = 1 if the artist appears in training. For training rows both are computed <b>out-of-fold</b>, so no song ever sees its own label.</li>
 <li>{pc(0.525)} of validation songs and {pc(0.523)} of test songs have an artist that appears in the training split.</li>
 </ul></div></div>{foot}</section>''')
     elif k == "concl":
