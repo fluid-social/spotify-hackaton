@@ -1,0 +1,26 @@
+# Spotify hit prediction hackathon - Python dependencies
+# Install with:  pip install -r requirements.txt
+# Tested with Python 3.11+ (versions below are minimums; the notebook was run with the latest of each).
+
+# Data handling
+pandas>=2.1
+numpy>=1.26
+openpyxl>=3.1          # read/write .xlsx files
+
+# Visualisation
+matplotlib>=3.8
+seaborn>=0.13
+
+# Statistics and machine learning
+scipy>=1.11
+scikit-learn>=1.4      # LogisticRegression, RandomForest, HistGradientBoosting, MLP in 02_models.ipynb
+
+# Notebooks (run and execute .ipynb)
+jinja2>=3.1           # styled comparison table in 02_models.ipynb (pandas Styler)
+jupyter>=1.0
+ipykernel>=6.29
+nbconvert>=7.16
+nbformat>=5.9
+
+# Deep learning (only needed for the alexnet_normalized*.py scripts)
+torch>=2.2
