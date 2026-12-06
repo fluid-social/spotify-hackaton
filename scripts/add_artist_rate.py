@@ -7,6 +7,7 @@ artist_rate = (artist's hits + 10 * overall hit rate) / (artist's songs + 10)
 artist_seen = 1 if the artist has at least one song in the data used for that row's rate, else 0
 artist_encoded = unique integer id per artist name, shared by train and test (same name -> same id).
   Ids are assigned in order of first appearance: train rows first (1, 2, ...), then artists found only in test.
+decade_encoded = ordinal code of decade, same mapping in both files: 1960->0, 1970->1, ..., 2010->5.
 
 Run from repo root:  python scripts/add_artist_rate.py
 """
@@ -48,6 +49,12 @@ for df in (train_out, test_out):
 pd.DataFrame({"artist": names, "artist_encoded": range(1, len(names) + 1)}).to_excel("data/artist_ids.xlsx", index=False)
 print(f"artist ids: {len(names):,} distinct artists ({train['artist'].nunique():,} in train, "
       f"{test['artist'].nunique():,} in test, {len(set(test['artist']) - set(train['artist'])):,} only in test)")
+
+DECADES = sorted(set(train["decade"]) | set(test["decade"]))
+decade_code = {d: i for i, d in enumerate(DECADES)}
+for df in (train_out, test_out):
+    df.insert(df.columns.get_loc("decade") + 1, "decade_encoded", df["decade"].map(decade_code).astype(int))
+print("decade_encoded mapping:", decade_code)
 
 train_out.to_excel("data/train_artist_rate.xlsx", index=False)
 test_out.to_excel("data/test_artist_rate.xlsx", index=False)
