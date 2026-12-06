@@ -5,6 +5,8 @@ artist_rate = (artist's hits + 10 * overall hit rate) / (artist's songs + 10)
     never from the song's own label (same as build_sets() in the notebooks)
   - test rows: computed from all 10,000 training songs
 artist_seen = 1 if the artist has at least one song in the data used for that row's rate, else 0
+artist_encoded = unique integer id per artist name, shared by train and test (same name -> same id).
+  Ids are assigned in order of first appearance: train rows first (1, 2, ...), then artists found only in test.
 
 Run from repo root:  python scripts/add_artist_rate.py
 """
@@ -38,9 +40,18 @@ test_out = test.copy()
 test_out.insert(test.columns.get_loc("artist") + 1, "artist_rate", r.round(5))
 test_out.insert(test.columns.get_loc("artist") + 2, "artist_seen", s)
 
+# one id per distinct artist name, identical across both files
+names = pd.unique(pd.concat([train["artist"], test["artist"]], ignore_index=True).str.strip())
+artist_id = {name: i for i, name in enumerate(names, start=1)}
+for df in (train_out, test_out):
+    df.insert(df.columns.get_loc("artist_seen") + 1, "artist_encoded", df["artist"].str.strip().map(artist_id).astype(int))
+pd.DataFrame({"artist": names, "artist_encoded": range(1, len(names) + 1)}).to_excel("data/artist_ids.xlsx", index=False)
+print(f"artist ids: {len(names):,} distinct artists ({train['artist'].nunique():,} in train, "
+      f"{test['artist'].nunique():,} in test, {len(set(test['artist']) - set(train['artist'])):,} only in test)")
+
 train_out.to_excel("data/train_artist_rate.xlsx", index=False)
 test_out.to_excel("data/test_artist_rate.xlsx", index=False)
 print("train:", train_out.shape, "artist_seen", f"{train_out.artist_seen.mean():.1%}",
       "| corr(artist_rate, target)", round(train_out.artist_rate.corr(train_out.target), 3))
 print("test: ", test_out.shape, "artist_seen", f"{test_out.artist_seen.mean():.1%}")
-print(train_out[["artist", "artist_rate", "artist_seen", "target"]].head())
+print(train_out[["artist", "artist_rate", "artist_seen", "artist_encoded", "target"]].head())
