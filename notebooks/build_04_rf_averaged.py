@@ -357,7 +357,70 @@ ax[1].set(title=f"Test predictions: same label for {agree_t:.1%}", xlabel="origi
 plt.tight_layout(); plt.show()
 pred_avg.head()
 """)
-md("## 6. Conclusions")
+md("""
+## 6. Does normalising the features help the Random Forest?
+
+Both forests above use the features on their original scales (dB, BPM, 0–1 scores, counts). Here the original forest
+is retrained on the same split after **standardisation** (mean 0, std 1) and after **min-max scaling** (0 to 1), with
+the scalers fitted on the training rows only.
+
+A tree splits on thresholds ("is loudness below −8 dB?"). Scaling changes the values but not their order, so each split
+should send the same songs the same way and the results should be (almost) identical.
+""")
+code("""
+from sklearn.preprocessing import MinMaxScaler
+norm_rows = []
+for label, scaler in [("No scaling (original)", None), ("Standardised", StandardScaler()), ("Min-max (0-1)", MinMaxScaler())]:
+    A, B = (X_tr.values, X_va.values) if scaler is None else (scaler.fit(X_tr).transform(X_tr), scaler.transform(X_va))
+    m = RandomForestClassifier(n_estimators=400, min_samples_leaf=best_leaf_orig, max_features="sqrt", n_jobs=-1,
+                               random_state=SEED).fit(A, y_tr)
+    p = m.predict_proba(B)[:, 1]
+    norm_rows.append({"scaling": label, **metrics(y_va, p), "p": p})
+p_ref = norm_rows[0]["p"]
+norm = pd.DataFrame([{k: v for k, v in r.items() if k != "p"} | {
+    "max |prob diff| vs original": np.abs(r["p"] - p_ref).max(),
+    "same label as original": ((r["p"] >= 0.5) == (p_ref >= 0.5)).mean()} for r in norm_rows]).set_index("scaling")
+display(norm[["AUC", "Accuracy", "RMSE", "LogLoss", "max |prob diff| vs original", "same label as original"]].round(4))
+
+fig, ax = plt.subplots(1, 2, figsize=(13, 4))
+ax[0].bar(norm.index, norm["AUC"], color=["#55A868", "#4C72B0", "#DD8452"])
+for i, v in enumerate(norm["AUC"]):
+    ax[0].text(i, v, f"{v:.4f}", ha="center", va="bottom")
+ax[0].set_ylim(norm["AUC"].min() - 0.01, norm["AUC"].max() + 0.005); ax[0].set_title("Validation AUC by scaling")
+ax[1].scatter(p_ref, norm_rows[1]["p"], s=5, alpha=0.4, color="#4C72B0")
+ax[1].plot([0, 1], [0, 1], ls="--", color="grey")
+ax[1].set(title="Predicted P(hit): unscaled vs standardised", xlabel="unscaled", ylabel="standardised")
+plt.tight_layout(); plt.show()
+""")
+md("""
+**Result:** AUC and accuracy are unchanged to three decimals and almost every song gets the same label. The small
+differences come from floating-point ties at split thresholds, not from a real effect. **Normalisation does not help
+a Random Forest** (or gradient boosting). It does matter for models that compare feature magnitudes, such as logistic
+regression and the MLP in `02_models.ipynb`, which already standardise their inputs, and for averaging features as in
+section 2.3.
+
+## 7. Summary of all Random Forest results
+""")
+code("""
+summary_all = pd.DataFrame({
+    "Original RF": {"features": X_tr.shape[1], "n_estimators": 400, "min_samples_leaf": best_leaf_orig,
+                    "validation AUC": RESULTS["Random Forest"]["AUC"], "validation accuracy": RESULTS["Random Forest"]["Accuracy"],
+                    "train AUC": RESULTS["Random Forest"]["Train AUC"],
+                    "5-fold CV AUC": summary.loc["Original", ("AUC", "mean")], "5-fold CV accuracy": summary.loc["Original", ("Accuracy", "mean")],
+                    "5-fold CV RMSE": summary.loc["Original", ("RMSE", "mean")],
+                    "test predicted hit share": (p_test_orig >= 0.5).mean()},
+    "Averaged RF": {"features": Xa_tr.shape[1], "n_estimators": 400, "min_samples_leaf": best_leaf_avg,
+                    "validation AUC": RESULTS["RF averaged"]["AUC"], "validation accuracy": RESULTS["RF averaged"]["Accuracy"],
+                    "train AUC": RESULTS["RF averaged"]["Train AUC"],
+                    "5-fold CV AUC": summary.loc["Averaged", ("AUC", "mean")], "5-fold CV accuracy": summary.loc["Averaged", ("Accuracy", "mean")],
+                    "5-fold CV RMSE": summary.loc["Averaged", ("RMSE", "mean")],
+                    "test predicted hit share": (p_test_avg >= 0.5).mean()},
+    "Original RF, standardised": {"features": X_tr.shape[1], "n_estimators": 400, "min_samples_leaf": best_leaf_orig,
+                    "validation AUC": norm.loc["Standardised", "AUC"], "validation accuracy": norm.loc["Standardised", "Accuracy"]},
+})
+summary_all.round(4)
+""")
+md("## 8. Conclusions")
 code("""
 s = summary
 print(f"Features: {X_tr.shape[1]} -> {Xa_tr.shape[1]}  (groups averaged: {', '.join(SPECS)})")
