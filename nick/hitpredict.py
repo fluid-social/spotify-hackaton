@@ -87,8 +87,17 @@ CONFIG = {
     "ensemble": {"mlp": True, "rf": True, "xgb": False},
     # one CatBoost per decade instead of one for all (13 Dec 2026 test)
     "model_per_decade": False,
-    # Tier 2: model settings (CatBoost gradient boosting)
-    "model": {"iterations": 1500, "learning_rate": 0.03, "depth": 6},
+    # Tier 2: model settings (CatBoost gradient boosting).
+    # 16 Dec 2026: anti-overfitting settings (was {"iterations": 1500, "learning_rate": 0.03, "depth": 6},
+    # which scored 98% on its own training songs vs 86% held out). Shallower trees, stronger L2,
+    # Bernoulli row sampling, 70% of columns per split, more split randomness, and early stopping.
+    # The old settings stay available as --preset dec14.
+    "model": {"iterations": 3000, "learning_rate": 0.03, "depth": 5, "l2_leaf_reg": 10,
+              "bootstrap_type": "Bernoulli", "subsample": 0.8, "rsm": 0.7, "random_strength": 3},
+    # Early stopping: hold out this share of the training songs (stratified), stop when its log loss
+    # has not improved for `rounds` trees, then refit on ALL training songs with that many trees.
+    # rounds 0 = off (train the full model.iterations).
+    "early_stopping": {"rounds": 100, "holdout": 0.15},
     # Tier 3: after the model. Blend each song's probability with the average for
     # the same artist and decade among the songs being scored. 0 = off, 1 = full average.
     "post": {"artist_smooth": 1.0, "threshold": 0.45,
@@ -107,6 +116,8 @@ PRESETS = {
     "submit": {},                                                     # CONFIG as written
     "safe": {"ensemble.mlp": False, "ensemble.rf": False, "ensemble.xgb": False},  # CatBoost alone
     "fast": {"model.iterations": 300, "cv.repeats": 1},              # quick look, not a verdict
+    "dec14": {"model": {"iterations": 1500, "learning_rate": 0.03, "depth": 6},   # settings before 16 Dec
+              "early_stopping.rounds": 0},
 }
 HELPERS = ("mlp", "rf", "xgb")
 
@@ -346,11 +357,32 @@ def fit_catboost(A, yA, B, cols, cats, cfg, seeds):
         return p
     out = []
     for seed in seeds:
-        model = CatBoostClassifier(**cfg["model"], random_seed=seed, cat_features=cats,
-                                   verbose=0, allow_writing_files=False)
-        model.fit(A[cols], yA)
+        model = train_catboost(A, yA, cols, cats, cfg, seed)
         out.append(model.predict_proba(B[cols])[:, 1])
     return np.mean(out, axis=0)
+
+
+TREES_USED = []   # trees chosen by early stopping, one entry per CatBoost fit (for the run summary)
+
+
+def train_catboost(A, yA, cols, cats, cfg, seed):
+    """One CatBoost on A. With early stopping on: find the number of trees on a stratified
+    holdout carved from A (never the held-out fold), then refit on all of A with that many."""
+    es = cfg.get("early_stopping", {}) or {}
+    params = dict(cfg["model"])
+    yA = np.asarray(yA)
+    if es.get("rounds"):
+        from sklearn.model_selection import train_test_split
+        ia, iv = train_test_split(np.arange(len(A)), test_size=es.get("holdout", 0.15),
+                                  stratify=yA, random_state=seed)
+        probe = CatBoostClassifier(**params, random_seed=seed, cat_features=cats, verbose=0,
+                                   allow_writing_files=False, early_stopping_rounds=es["rounds"])
+        probe.fit(A.iloc[ia][cols], yA[ia], eval_set=(A.iloc[iv][cols], yA[iv]), use_best_model=True)
+        params["iterations"] = max(50, probe.get_best_iteration() + 1)
+        TREES_USED.append(params["iterations"])
+    model = CatBoostClassifier(**params, random_seed=seed, cat_features=cats,
+                               verbose=0, allow_writing_files=False)
+    return model.fit(A[cols], yA)
 
 
 def artist_rate(artA, yA, artD, k=5):
@@ -481,7 +513,7 @@ def code_signature():
     import inspect, sklearn, catboost
     h = hashlib.sha1()
     for fn in (thesis_features, member_features, decade_sound_features, prepare, answer_features,
-               fit_catboost, artist_rate, numeric_inputs, make_helper, fit_models):
+               fit_catboost, train_catboost, artist_rate, numeric_inputs, make_helper, fit_models):
         h.update(inspect.getsource(fn).encode())
     h.update(f"{pd.__version__}|{np.__version__}|{sklearn.__version__}|{catboost.__version__}".encode())
     h.update(json.dumps(AUDIO + SOUND).encode())
@@ -503,6 +535,7 @@ def cache_path(model, cfg, sig, split_seed):
            "folds": cfg["cv"]["folds"], "split_seed": split_seed, "data": sig, "code": code_signature()}
     if model == "cb":
         key["settings"] = cfg["model"]
+        key["early_stopping"] = cfg.get("early_stopping")
         key["per_decade"] = cfg.get("model_per_decade", False)
     digest = hashlib.sha1(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]
     return CACHE / f"{model}_s{split_seed}_{digest}.npy"
@@ -631,8 +664,7 @@ def diagnose(train, test, cfg):
     for k, (a, b) in enumerate(StratifiedKFold(cfg["cv"]["folds"], shuffle=True, random_state=123).split(train, y)):
         A, B = train.iloc[a], train.iloc[b]
         A, B = answer_features(A, y[a], B, cfg)
-        model = CatBoostClassifier(**cfg["model"], random_seed=cfg["seeds"][0], cat_features=cats,
-                                   verbose=0, allow_writing_files=False).fit(A[cols], y[a])
+        model = train_catboost(A, y[a], cols, cats, cfg, cfg["seeds"][0])
         p = model.predict_proba(B[cols])[:, 1]
         raw[b] = p
         oof[b] = smooth(p, B, cfg["post"]["artist_smooth"])
@@ -665,6 +697,7 @@ def diagnose(train, test, cfg):
             out.append(f"| {lo:.1f}-{lo + 0.1:.1f} | {m.sum()} | {oof[m].mean():.3f} | {y[m].mean():.3f} | "
                        f"{((oof[m] > 0.5).astype(int) == y[m]).mean():.1%} |")
     path = HERE / "output" / "diagnostics.md"
+    path.parent.mkdir(exist_ok=True)
     path.write_text("\n".join(out) + "\n")
     print("\n".join(out[4:]))
     print(f"\nWrote {path}")
