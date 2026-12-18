@@ -6,3 +6,4 @@ predictions_test.csv
 report_models/figs/
 predictions_test_rf.csv
 predictions_test_rf_averaged.csv
+report_train2/figs/
